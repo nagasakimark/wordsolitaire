@@ -134,7 +134,7 @@
   let G = null;
   const board = $('#board');
   const els = [];      // card elements by id
-  let slotEls = [], colEls = [], wasteEl, deckEl, deckCountEl;
+  let slotEls = [], colEls = [], wasteEl, deckEl, deckCountEl, recycleEl;
   let L = null;        // layout metrics
   const pos = {};      // last rendered position by id {x,y,z}
 
@@ -183,6 +183,7 @@
     wasteEl = document.createElement('div'); wasteEl.className = 'wastebase'; board.appendChild(wasteEl);
     deckEl = document.createElement('div'); deckEl.className = 'deckbase'; deckEl.innerHTML = RECYCLE; board.appendChild(deckEl);
     deckCountEl = document.createElement('div'); deckCountEl.className = 'deckcount'; board.appendChild(deckCountEl);
+    recycleEl = document.createElement('div'); recycleEl.className = 'recyclecount'; board.appendChild(recycleEl);
     deckEl.addEventListener('pointerup', e => { if (!drag) onDeckTap(); });
     G.lv.cards.forEach((c, id) => {
       const el = document.createElement('div');
@@ -236,6 +237,8 @@
     deckCountEl.style.top = (top + ch - 12) + 'px';
     deckCountEl.style.transform = 'translateX(-50%)';
     deckCountEl.style.bottom = 'auto';
+    recycleEl.style.left = (L.deckX + cw / 2) + 'px';
+    recycleEl.style.top = (top + ch + 16) + 'px';
   }
   let resizeT;
   addEventListener('resize', () => {
@@ -331,7 +334,11 @@
       pos[id] = { x: t.x, y: t.y, z: t.z };
       G.lastWhere[id] = t.where;
     });
-    deckEl.classList.toggle('recycle', !s.deck.length && s.waste.length > 0);
+    const rl = E.recyclesLeft(G.lv, s);
+    deckEl.classList.toggle('recycle', !s.deck.length && s.waste.length > 0 && rl > 0);
+    deckEl.classList.toggle('spent', !s.deck.length && s.waste.length > 0 && rl <= 0);
+    recycleEl.textContent = rl === Infinity ? '' : '🔄 ' + rl;
+    recycleEl.style.display = rl === Infinity ? 'none' : '';
     deckCountEl.textContent = s.deck.length;
     deckCountEl.style.display = s.deck.length ? '' : 'none';
     updateHud();
@@ -439,15 +446,10 @@
     drag.started = true;
     SFX.pick();
     drag.ids.forEach((id, k) => { const el = els[id]; el.classList.add('drag', 'lifted'); el.classList.remove('fly'); el.style.zIndex = 2000 + k; });
-    // valid targets
-    drag.valid = [];
-    for (let i = 0; i < G.s.found.length; i++) if (E.canPlace(G.lv, G.s, drag.ids, { k: 'found', i })) drag.valid.push({ k: 'found', i });
-    G.s.cols.forEach((col, i) => {
-      if (drag.src.k === 'col' && drag.src.i === i) return;
-      if (E.canPlace(G.lv, G.s, drag.ids, { k: 'col', i })) drag.valid.push({ k: 'col', i });
-    });
-    if (G.tut && G.tut.step) drag.valid = drag.valid.filter(d => tutAllows(drag.ids[0], d));
-    drag.valid.forEach(d => targetEl(d).classList.add('ok'));
+    // every pile is a possible drop spot — we don't show which ones are right (students must read the word)
+    drag.cands = [];
+    for (let i = 0; i < G.s.found.length; i++) drag.cands.push({ k: 'found', i });
+    G.s.cols.forEach((col, i) => { if (!(drag.src.k === 'col' && drag.src.i === i)) drag.cands.push({ k: 'col', i }); });
     drag.raf = requestAnimationFrame(dragLoop);
   }
   function targetEl(d) {
@@ -487,7 +489,7 @@
     // hover target
     const r = { x: drag.cur[0].x, y: drag.cur[0].y, w: L.cw, h: L.ch };
     let best = null, bestA = 0;
-    for (const d of drag.valid) {
+    for (const d of drag.cands) {
       const t = targetRect(d);
       const ix = Math.max(0, Math.min(r.x + r.w, t.x + t.w) - Math.max(r.x, t.x));
       const iy = Math.max(0, Math.min(r.y + r.h, t.y + t.h) - Math.max(r.y, t.y));
@@ -496,14 +498,14 @@
     }
     if (bestA < L.cw * L.ch * 0.1) best = null;
     if (best !== drag.hover) {
-      if (drag.hover) targetEl(drag.hover).classList.remove('on');
+      if (drag.hover) targetEl(drag.hover).classList.remove('aim');
       drag.hover = best;
-      if (best) targetEl(best).classList.add('on');
+      if (best) targetEl(best).classList.add('aim');
     }
     drag.raf = requestAnimationFrame(dragLoop);
   }
   function clearDragMarks() {
-    board.querySelectorAll('.ok,.on').forEach(x => x.classList.remove('ok', 'on'));
+    board.querySelectorAll('.aim').forEach(x => x.classList.remove('aim'));
   }
   function onUp(e) {
     window.removeEventListener('pointermove', onMove);
@@ -512,13 +514,21 @@
     if (!drag) return;
     const d = drag; drag = null;
     cancelAnimationFrame(d.raf);
-    if (!d.started) { tapMove(d.ids, d.src); return; }
+    if (!d.started) { // a tap does nothing — cards are moved by dragging
+      d.ids.forEach(id => pop(els[id]));
+      if (!G.tut) coachOnce('dragonly', 'カードは <b>ドラッグ</b> して うごかそう！', 4000);
+      else maybeRemindTutorial();
+      return;
+    }
     clearDragMarks();
     d.ids.forEach(id => { const el = els[id]; el.classList.remove('drag', 'lifted'); el.style.setProperty('--tilt', '0deg'); });
     d.ids.forEach(id => { pos[id] = { x: d.cur[d.ids.indexOf(id)].x, y: d.cur[d.ids.indexOf(id)].y }; });
     void board.offsetWidth;
-    if (d.hover) {
+    const okDrop = d.hover && E.canPlace(G.lv, G.s, d.ids, d.hover) && (!G.tut || tutAllows(d.ids[0], d.hover));
+    if (okDrop) {
       commit({ t: 'mv', from: d.src, to: d.hover }, d.ids);
+    } else if (d.hover) {
+      wrongDrop(d.ids, d.hover);
     } else {
       // return home with a springy settle
       const moved = Math.hypot(d.px - d.sx, d.py - d.sy);
@@ -530,45 +540,35 @@
     }
   }
 
-  // tap = move automatically to the best place
-  function bestDest(ids, src) {
-    const c = G.lv.cards[ids[0]];
-    const s = G.s, opts = [];
-    for (let i = 0; i < s.found.length; i++) {
-      const f = s.found[i];
-      if (f && c.t === 'w' && f.cat === c.cat) opts.push({ d: { k: 'found', i }, p: 0 });
-    }
-    if (c.t === 'c') { const i = s.found.indexOf(null); if (i >= 0) opts.push({ d: { k: 'found', i }, p: 1 }); }
-    if (c.t === 'w') s.cols.forEach((col, i) => {
-      if (!col.length || (src.k === 'col' && src.i === i)) return;
-      const top = G.lv.cards[col[col.length - 1].id];
-      if (col[col.length - 1].up && top.t === 'w' && top.cat === c.cat) opts.push({ d: { k: 'col', i }, p: 2 - E.runStart(G.lv, col) * 0.001 });
-    });
-    const empty = s.cols.findIndex(col => !col.length);
-    if (empty >= 0 && !(src.k === 'col' && G.s.cols[src.i].length === ids.length)) opts.push({ d: { k: 'col', i: empty }, p: 3 });
-    let list = opts.sort((a, b) => a.p - b.p).map(o => o.d);
-    if (G.tut && G.tut.step) list = list.filter(d => tutAllows(ids[0], d));
-    return list[0] || null;
+  // Dropped on the wrong pile: cards bounce home and it costs 1 move (not in the tutorial)
+  function wrongDrop(ids, dst) {
+    SFX.bad();
+    const tEl = targetEl(dst);
+    tEl.classList.remove('wrong'); void tEl.offsetWidth; tEl.classList.add('wrong');
+    setTimeout(() => tEl.classList.remove('wrong'), 600);
+    ids.forEach((id, k) => { els[id].style.zIndex = 1500 + k; });
+    render();
+    setTimeout(() => { render({ instant: true }); shake(ids); }, 380);
+    if (G.tut) { maybeRemindTutorial(); return; }
+    if (G.idx === 0) return;
+    G.s = E.clone(G.s); G.s.moves++;
+    G.combo = 0;
+    const p = pos[ids[0]];
+    floatText(p.x + L.cw / 2, p.y + L.ch * 0.3, '-1', false, 'bad');
+    updateHud();
+    coachOnce('wrong', 'ちがう ところに おくと、<b>てかずが 1 へる</b>よ。ことばを よく よもう！', 5500);
+    if (G.s.moves >= budget()) setTimeout(() => { if (!G.won) outOfMoves(); }, 900);
   }
-  function tapMove(ids, src) {
-    const d = bestDest(ids, src);
-    if (!d) {
-      shake(ids); SFX.bad();
-      const c = G.lv.cards[ids[0]];
-      if (!G.tut) {
-        if (c.t === 'c' && !G.s.found.includes(null)) coachOnce('noslot', 'あいている ばしょが ないよ。どれかの なかまを かんせいさせよう！');
-      } else maybeRemindTutorial();
-      return;
-    }
-    commit({ t: 'mv', from: src, to: d }, ids);
-  }
+
   function shake(ids) {
     ids.forEach(id => { const el = els[id]; el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); setTimeout(() => el.classList.remove('shake'), 420); });
   }
   function onDeckTap() {
     if (!G || G.dealing || G.won || modalOpen()) return;
     if (!G.s.deck.length && !G.s.waste.length) return;
+    if (!G.s.deck.length && !E.canRecycle(G.lv, G.s)) { SFX.bad(); shake([]); coach('やまふだは もう めくりなおせないよ！', 3500); return; }
     if (G.tut && G.tut.step && !G.tut.step.draw) { maybeRemindTutorial(); SFX.bad(); return; }
+    if (G.s.moves >= budget()) { outOfMoves(); return; }
     stopGuide(true);
     commit({ t: 'draw' }, []);
   }
@@ -619,6 +619,7 @@
     tutorialAfterMove(mv, ids);
     if (win) { G.won = true; setTimeout(winLevel, 2300); return; }
     if (G.s.moves >= budget()) setTimeout(() => { if (!G.won) outOfMoves(); }, 900);
+    else if (!E.legalMoves(G.lv, G.s).length) setTimeout(() => { if (!G.won) stuck(); }, 900);
     contextTips();
   }
 
@@ -800,9 +801,9 @@
       $('#fx').appendChild(s); setTimeout(() => s.remove(), 650);
     }
   }
-  function floatText(x, y, txt, jp) {
+  function floatText(x, y, txt, jp, cls) {
     const bx = board.getBoundingClientRect();
-    const f = document.createElement('div'); f.className = 'ftxt' + (jp ? ' jp' : '');
+    const f = document.createElement('div'); f.className = 'ftxt' + (jp ? ' jp' : '') + (cls ? ' ' + cls : '');
     f.textContent = txt; f.style.left = (bx.left + x) + 'px'; f.style.top = (bx.top + y) + 'px';
     $('#fx').appendChild(f); setTimeout(() => f.remove(), 1150);
   }
@@ -878,11 +879,22 @@
   function outOfMoves() {
     if (modalOpen() || G.won) return;
     SFX.lose();
+    const canMore = !G.continued;
     openModal(`<div class="mbox"><div class="masc">${mascotSVG()}</div><h2>てかずが なくなっちゃった！</h2>
-      <p>あと すこし！ もう すこし つづけてみよう。</p>
-      <div class="btns"><button class="mbtn go" id="oMore">+10 てかずで つづける</button><button class="mbtn" id="oRe">さいしょから</button></div></div>`);
-    $('#oMore').onclick = () => { SFX.click(); G.extra += 10; G.continued = true; closeModal(); updateHud(); };
+      <p>${canMore ? 'あと すこし！ もう すこし つづけてみよう。' : 'ざんねん！ もういちど ちょうせんしよう！'}</p>
+      <div class="btns">${canMore ? '<button class="mbtn go" id="oMore">+10 てかずで つづける（1かいだけ）</button>' : ''}<button class="mbtn${canMore ? '' : ' go'}" id="oRe">さいしょから</button></div></div>`);
+    if (canMore) $('#oMore').onclick = () => { SFX.click(); G.extra += 10; G.continued = true; closeModal(); updateHud(); };
     $('#oRe').onclick = () => { SFX.click(); startLevel(G.idx); };
+  }
+
+  function stuck() {
+    if (modalOpen() || G.won) return;
+    SFX.lose();
+    openModal(`<div class="mbox"><div class="masc">${mascotSVG()}</div><h2>うごかせる カードが ない！</h2>
+      <p><b>もどす</b> で もどるか、さいしょから やりなおそう。</p>
+      <div class="btns"><button class="mbtn go" id="sUndo">もどす</button><button class="mbtn" id="sRe">さいしょから</button></div></div>`);
+    $('#sUndo').onclick = () => { SFX.click(); closeModal(); $('#undoBtn').click(); };
+    $('#sRe').onclick = () => { SFX.click(); startLevel(G.idx); };
   }
 
   // ---------- modals ----------
@@ -943,12 +955,13 @@
       coach('「<b>のこり てかず</b>」が 0に なる まえに ぜんぶ かんせいさせよう！ カードを うごかすと 1 へるよ。', 7000);
       const p = $('#movesPill'); p.classList.add('low'); setTimeout(() => updateHud(), 2500);
     }, 300);
+    else if (G.lv.maxRecycle != null && coachOnce('recycleLimit' + G.lv.maxRecycle, `この ワールドから、やまふだを めくりなおせるのは <b>${G.lv.maxRecycle}かい</b> まで！`, 6500)) {}
     else if (G.lv.slots === 4 && coachOnce('slots4', 'この ワールドから きんいろカードの ばしょが <b>4つ</b> に なるよ！')) {}
   }
   function contextTips() {
     if (G.tut) return;
     if (G.s.cols.some(c => !c.length)) coachOnce('empty', 'からっぽの れつには、<b>どの カードでも</b> おけるよ！');
-    if (!G.s.deck.length && G.s.waste.length) coachOnce('recycle', 'やまふだが なくなったら、タップで <b>もういちど</b> めくれるよ。');
+    if (!G.s.deck.length && G.s.waste.length && E.canRecycle(G.lv, G.s)) coachOnce('recycle', 'やまふだが なくなったら、タップで <b>もういちど</b> めくれるよ。');
   }
 
   // ---------- tutorial (level 1) ----------
@@ -960,7 +973,7 @@
     { from: '#animals', to: 'slot', say: 'きんいろカードが でた！ <b>Animals</b> を あいている ばしょへ！' },
     { from: 'animals/dog', to: 'found', say: 'かさねた カードは <b>まとめて</b> うごかせるよ！ dog と cat を Animals へ！' },
     { from: 'animals/rabbit', to: 'found', say: 'さいごに <b>rabbit</b>！ これで Animals が かんせいするよ！' },
-    { free: true, say: 'やったね！ のこりの カードも かたづけよう。<b>タップ</b> でも うごかせるよ！' },
+    { free: true, say: 'やったね！ のこりの カードも ドラッグして かたづけよう！' },
   ];
   function refId(ref) {
     if (ref[0] === '#') return G.lv.cards.findIndex(c => c.t === 'c' && c.cat === ref.slice(1));

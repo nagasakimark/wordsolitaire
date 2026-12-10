@@ -151,6 +151,14 @@ body.teacher .teacher-tag { display: block; }
 .slot svg { width: 34%; opacity: .35; }
 .slot.ok, .colbase.ok { border-color: rgba(125, 255, 210, .8); box-shadow: 0 0 0 2px rgba(125, 255, 210, .4), 0 0 14px 2px rgba(63, 214, 166, .3); }
 .slot.on, .colbase.on { border-color: #7dffd2; background: rgba(79, 227, 181, .15); box-shadow: 0 0 0 4px #7dffd2, 0 0 30px 8px rgba(63, 214, 166, .6); }
+.slot.aim, .colbase.aim { border-color: rgba(255,255,255,.7); background: rgba(255,255,255,.08); box-shadow: 0 0 0 3px rgba(255,255,255,.55), 0 0 22px 4px rgba(255,255,255,.25); }
+.card.aim .front { box-shadow: 0 0 0 3px rgba(255,255,255,.8), 0 0 22px 4px rgba(255,255,255,.35), 0 calc(var(--cw) * .03) 0 var(--edge); }
+.slot.wrong, .colbase.wrong, .card.wrong .front { animation: wrongFlash .55s ease; }
+@keyframes wrongFlash { 0%, 60% { box-shadow: 0 0 0 4px #ff5c7a, 0 0 26px 6px rgba(255, 70, 100, .6); } 100% { box-shadow: none; } }
+.ftxt.bad { color: #ff8094; text-shadow: 0 3px 0 rgba(0,0,0,.35), 0 0 12px rgba(255, 70, 100, .6); }
+.recyclecount { position: absolute; transform: translateX(-50%); font: 700 13px var(--en); padding: 2px 9px; border-radius: 99px; background: rgba(36,16,48,.85); border: 1px solid rgba(255,255,255,.2); z-index: 600; pointer-events: none; white-space: nowrap; }
+.deckbase.spent { cursor: default; border-style: solid; border-color: rgba(255,255,255,.06); }
+.deckbase.spent::after { content: '×'; font: 700 calc(var(--cw) * .4) var(--en); color: rgba(255,255,255,.25); }
 .slot.tut, .colbase.tut { animation: tgtGlow .8s ease-in-out infinite alternate; border-color: #7dffd2; }
 .colbase { border: 2px dashed rgba(255,255,255,.08); }
 .wastebase { border: 2px dashed rgba(255,255,255,.08); }

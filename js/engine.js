@@ -16,6 +16,7 @@
       found: new Array(level.slots).fill(null), // {cat, n, ids:[]}
       done: [],
       moves: 0,
+      recycles: 0,
     };
   }
 
@@ -27,6 +28,7 @@
       found: s.found.map(f => f ? { cat: f.cat, n: f.n, ids: f.ids.slice() } : null),
       done: s.done.slice(),
       moves: s.moves,
+      recycles: s.recycles || 0,
     };
   }
 
@@ -35,7 +37,7 @@
     for (const c of s.cols) { for (const x of c) k += (x.up ? '' : '~') + x.id + ','; k += '|'; }
     k += 'D' + s.deck.join(',') + 'W' + s.waste.join(',') + 'F';
     for (const f of s.found) k += (f ? f.cat + ':' + f.n : '-') + ';';
-    return k;
+    return k + 'R' + (s.recycles || 0);
   }
 
   // Run of face-up words of one category at the top of a column: returns start index (or -1).
@@ -97,6 +99,8 @@
         s.waste.push(id);
         ev.push({ e: 'draw', id });
       } else if (s.waste.length) {
+        if (!canRecycle(lv, s)) return null;
+        s.recycles = (s.recycles || 0) + 1;
         s.deck = s.waste.reverse();
         s.waste = [];
         ev.push({ e: 'recycle' });
@@ -134,6 +138,10 @@
     if (isWon(lv, s)) ev.push({ e: 'win' });
     return { s, events: ev };
   }
+
+  // how many more times the waste can be turned back into the deck (Infinity = no limit)
+  function recyclesLeft(lv, s) { return lv.maxRecycle == null ? Infinity : lv.maxRecycle - (s.recycles || 0); }
+  function canRecycle(lv, s) { return recyclesLeft(lv, s) > 0; }
 
   function isWon(lv, s) { return s.done.length === lv.cats.length; }
 
@@ -179,7 +187,7 @@
         out.push({ t: 'mv', from: src, to: { k: 'col', i: emptyCols[0] }, pr: src.reveals ? 3 : 5 });
       }
     }
-    if (s.deck.length || s.waste.length) out.push({ t: 'draw', pr: 6 });
+    if (s.deck.length || (s.waste.length && canRecycle(lv, s))) out.push({ t: 'draw', pr: 6 });
     out.sort((a, b) => a.pr - b.pr);
     return out;
   }
@@ -258,10 +266,11 @@
     const ref = r => byKey[r];
     return {
       id: L.id, cats: L.cats.slice(), cards, total, slots: L.slots, par: L.par, budget: L.budget,
+      maxRecycle: L.recycles == null ? null : L.recycles,
       cols: L.cols.map(col => col.map((r, i) => ({ id: ref(r), up: i === col.length - 1 }))),
       deck: L.deck.map(ref),
     };
   }
 
-  return { newState, clone, key, apply, legalMoves, unitAt, canPlace, runStart, solve, bot, isWon, expand };
+  return { newState, clone, key, apply, legalMoves, unitAt, canPlace, runStart, solve, bot, isWon, expand, recyclesLeft, canRecycle };
 });
