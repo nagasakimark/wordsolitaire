@@ -15,6 +15,7 @@
     { name: 'おはなばたけ', bg1: '#1c5236', bg2: '#081a10', bok: '150,240,150', back1: '#3fae63', back2: '#2a8a4a' },
     { name: 'ゆきの おしろ', bg1: '#2a4670', bg2: '#0c1628', bok: '190,225,255', back1: '#4c8fd6', back2: '#3470b5' },
   ];
+  const HINTS_PER_LEVEL = 3, UNDOS_PER_LEVEL = 3;
   const PRAISE = ['すごい！', 'やったね！', 'ナイス！', 'かんぺき！', 'いいね！', 'さすが！'];
 
   // ---------- save ----------
@@ -142,7 +143,8 @@
     stopGuide(); hideCoach(); closeModal();
     const Ld = LEVELS[idx];
     const lv = E.expand(Ld, D.cats);
-    G = { idx, lv, s: E.newState(lv), undo: [], combo: 0, extra: 0, continued: false, won: false, tut: null, dealing: true, lastWhere: {}, hintUsed: 0 };
+    G = { idx, lv, s: E.newState(lv), undo: [], combo: 0, extra: 0, continued: false, won: false, tut: null, dealing: true, lastWhere: {}, hintUsed: 0,
+      hints: idx === 0 ? Infinity : HINTS_PER_LEVEL, undos: idx === 0 ? Infinity : UNDOS_PER_LEVEL };
     setWorldTheme(Math.floor(idx / 10));
     buildBoard();
     show('game');
@@ -354,7 +356,10 @@
     const txt = G.idx === 0 ? '∞' : String(Math.max(0, left));
     if (v.textContent !== txt) { v.textContent = txt; const p = $('#movesPill'); p.classList.remove('bump'); void p.offsetWidth; p.classList.add('bump'); }
     $('#movesPill').classList.toggle('low', G.idx > 0 && left <= 5 && !G.won);
-    $('#undoBtn').classList.toggle('dim', !G.undo.length);
+    const badge = (btn, n) => { const b = $(btn + ' .badge'); b.textContent = n === Infinity ? '' : n; b.style.display = n === Infinity ? 'none' : ''; b.classList.toggle('zero', n === 0); };
+    badge('#hintBtn', G.hints); badge('#undoBtn', G.undos);
+    $('#undoBtn').classList.toggle('dim', !G.undo.length || G.undos <= 0);
+    $('#hintBtn').classList.toggle('dim', G.hints <= 0);
   }
   const budget = () => G.idx === 0 ? 9999 : G.lv.budget + G.extra;
 
@@ -576,6 +581,7 @@
   // ---------- commit a move ----------
   function commit(mv, ids) {
     if (G.s.moves >= budget()) { outOfMoves(); return; }
+    if (!G.tut) stopGuide(true);
     const r = E.apply(G.lv, G.s, mv);
     if (!r) { shake(ids); SFX.bad(); render(); return; }
     G.undo.push(G.s);
@@ -636,6 +642,8 @@
     if (G.busyUntil && performance.now() < G.busyUntil) return;
     stopGuide(true);
     if (G.tut && G.tut.step) { SFX.bad(); return; }
+    if (G.undos <= 0) { SFX.bad(); coach('この レベルの <b>もどす</b> は もう つかいきったよ！', 3500); return; }
+    G.undos--;
     const used = G.s.moves;
     const prev = G.undo.pop();
     // bring back cards of a category that was completed by the undone move
@@ -668,14 +676,20 @@
   function hint() {
     if (G.tut && G.tut.step) { SFX.hint(); showTutorialGuide(); return; }
     if (G.s.moves >= budget()) { outOfMoves(); return; }
+    if (G.hints <= 0) { SFX.bad(); coach('この レベルの <b>ヒント</b> は もう つかいきったよ！', 3500); return; }
+    if (guideState) return; // a hint is already showing
     SFX.hint();
-    G.hintUsed++;
+    G.hints--; G.hintUsed++;
+    updateHud();
     const res = E.solve(G.lv, G.s, 60000, Date.now() + 1200);
     let mv = res.path && res.path[0];
     if (!mv) {
-      if (!res.aborted && G.undo.length) {
-        coach('このままでは クリアできないかも… <b>もどす</b> で すこし もどってみよう！', 5000);
-        const u = $('#undoBtn'); u.classList.add('pulse'); setTimeout(() => u.classList.remove('pulse'), 3000);
+      if (!res.aborted) {
+        G.hints++; updateHud(); // no hint was given, so don't use one up
+        if (G.undo.length && G.undos > 0) {
+          coach('このままでは クリアできないかも… <b>もどす</b> で すこし もどってみよう！', 5000);
+          const u = $('#undoBtn'); u.classList.add('pulse'); setTimeout(() => u.classList.remove('pulse'), 3000);
+        } else coach('このままでは クリアできないかも… <b>やりなおし</b> で もういちど ちょうせんしよう！', 5000);
         return;
       }
       mv = E.legalMoves(G.lv, G.s)[0];
@@ -892,8 +906,8 @@
     SFX.lose();
     openModal(`<div class="mbox"><div class="masc">${mascotSVG()}</div><h2>うごかせる カードが ない！</h2>
       <p><b>もどす</b> で もどるか、さいしょから やりなおそう。</p>
-      <div class="btns"><button class="mbtn go" id="sUndo">もどす</button><button class="mbtn" id="sRe">さいしょから</button></div></div>`);
-    $('#sUndo').onclick = () => { SFX.click(); closeModal(); $('#undoBtn').click(); };
+      <div class="btns">${G.undos > 0 && G.undo.length ? `<button class="mbtn go" id="sUndo">もどす（のこり ${G.undos}）</button>` : ''}<button class="mbtn${G.undos > 0 ? '' : ' go'}" id="sRe">さいしょから</button></div></div>`);
+    if ($('#sUndo')) $('#sUndo').onclick = () => { SFX.click(); closeModal(); $('#undoBtn').click(); };
     $('#sRe').onclick = () => { SFX.click(); startLevel(G.idx); };
   }
 
@@ -950,7 +964,7 @@
     return true;
   }
   function levelTips() {
-    if (G.idx === 1) setTimeout(() => coach('こまったら <b>💡ヒント</b>。まちがえたら <b>↩もどす</b> で もどれるよ！', 6000), 300);
+    if (G.idx === 1) setTimeout(() => coach('こまったら <b>💡ヒント</b>。まちがえたら <b>↩もどす</b> で もどれるよ！ どちらも <b>1レベルに 3かい</b> まで。', 7000), 300);
     else if (G.idx === 2) setTimeout(() => {
       coach('「<b>のこり てかず</b>」が 0に なる まえに ぜんぶ かんせいさせよう！ カードを うごかすと 1 へるよ。', 7000);
       const p = $('#movesPill'); p.classList.add('low'); setTimeout(() => updateHud(), 2500);

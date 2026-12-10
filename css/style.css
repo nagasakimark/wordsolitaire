@@ -140,6 +140,9 @@ body.teacher .teacher-tag { display: block; }
 .rbtn.restb .orb { width: 52px; height: 52px; }
 .rbtn.restb svg { width: 28px; }
 .rbtn.dim { opacity: .45; }
+.rbtn .badge { position: absolute; top: -4px; right: 14px; z-index: 2; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 99px; background: #e8365d;
+  border: 2px solid #fff; font: 700 13px/20px var(--en); color: #fff; box-shadow: 0 2px 4px rgba(0,0,0,.35); }
+.rbtn .badge.zero { background: #6b5a78; }
 .rbtn.pulse .orb { animation: orbPulse .8s ease-in-out infinite alternate; }
 @keyframes orbPulse { to { transform: scale(1.12); box-shadow: 0 5px 0 var(--o3), 0 0 0 6px rgba(255,255,255,.45), 0 0 26px 8px var(--mintS); } }
 
