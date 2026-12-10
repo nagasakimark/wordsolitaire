@@ -1038,5 +1038,15 @@
 
   // ---------- go ----------
   goTitle();
+  // reveal only after both fonts are ready (all text appears together)
+  const reveal = () => document.documentElement.classList.remove('loading');
+  try {
+    Promise.all([
+      document.fonts.load('800 20px "M PLUS Rounded 1c"', 'あア'),
+      document.fonts.load('600 20px Fredoka', 'Aa'),
+      document.fonts.load('700 20px Fredoka', 'Aa'),
+    ]).then(() => document.fonts.ready).then(() => requestAnimationFrame(reveal), reveal);
+    setTimeout(reveal, 3000); // never wait forever on a slow network
+  } catch (e) { reveal(); }
   window.__ws = { get G() { return G; }, startLevel, E, commit: mv => commit(mv, mv.t === 'draw' ? [] : (E.unitAt(G.lv, G.s, mv.from) || [])) };
 })();

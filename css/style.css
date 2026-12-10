@@ -14,6 +14,10 @@
   --cw: 110px; --ch: 152px;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+/* nothing shows until the fonts are ready, then the whole screen fades in at once */
+html.loading .screen, html.loading #modal { opacity: 0 !important; }
+html.loading .screen * { animation-play-state: paused !important; }
+.screen, #modal { transition: opacity .35s ease; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #1a0b1f; }
 body { font-family: var(--jp); font-weight: 800; color: #fff; user-select: none; -webkit-user-select: none; touch-action: none; }
 button { font-family: inherit; font-weight: 800; border: 0; cursor: pointer; color: inherit; }
