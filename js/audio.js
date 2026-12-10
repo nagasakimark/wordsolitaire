@@ -1,4 +1,27 @@
 /* Word Solitaire — all sounds are synthesised with WebAudio (no audio files). */
+/* Background music: the four tracks play in a loop, at a lowered volume. */
+window.MUSIC = (function () {
+  const tracks = ['audio/music1.mp3', 'audio/music2.mp3', 'audio/music3.mp3', 'audio/music4.mp3'];
+  const VOL = 0.32;
+  let el = null, i = Math.floor(Math.random() * tracks.length), enabled = true, started = false;
+  function ensure() {
+    if (el) return;
+    el = new Audio();
+    el.preload = 'auto';
+    el.volume = VOL;
+    el.addEventListener('ended', () => { i = (i + 1) % tracks.length; el.src = tracks[i]; play(); });
+    el.src = tracks[i];
+  }
+  function play() { if (!enabled || !el) return; const p = el.play(); if (p && p.catch) p.catch(() => {}); }
+  function start() { ensure(); started = true; if (el.paused) play(); }
+  function setEnabled(on) { enabled = on; if (!el) return; if (on) { if (started) play(); } else el.pause(); }
+  document.addEventListener('visibilitychange', () => {
+    if (!el || !started) return;
+    if (document.hidden) el.pause(); else play();
+  });
+  return { start, setEnabled, get enabled() { return enabled; } };
+})();
+
 window.SFX = (function () {
   let ctx = null, master = null, comp = null, noiseBuf = null, enabled = true;
   function init() {

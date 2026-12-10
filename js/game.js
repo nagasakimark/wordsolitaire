@@ -19,12 +19,12 @@
 
   // ---------- save ----------
   const SAVE_KEY = 'wordsolitaire.v1';
-  let save = { unlocked: 1, stars: {}, sound: true, ja: false, tips: {} };
+  let save = { unlocked: 1, stars: {}, sound: true, music: true, tips: {} };
   try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s) save = Object.assign(save, s); } catch (e) {}
   const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} };
   const unlocked = () => TEACHER ? LEVELS.length : Math.min(save.unlocked, LEVELS.length);
   SFX.setEnabled(save.sound);
-  document.body.classList.toggle('showja', !!save.ja);
+  MUSIC.setEnabled(save.music !== false);
 
   // ---------- svg bits ----------
   const CROWN = '<svg class="crown" viewBox="0 0 24 20"><path d="M3 17 1.5 5.5l6 4.5L12 2l4.5 8 6-4.5L21 17z" fill="#b8650a"/><rect x="3" y="17" width="18" height="3" rx="1.5" fill="#b8650a"/></svg>';
@@ -76,7 +76,8 @@
     document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
     if (id !== 'game') { hideCoach(); stopGuide(); }
   }
-  document.addEventListener('pointerdown', () => SFX.init(), { capture: true });
+  document.addEventListener('pointerdown', () => { SFX.init(); MUSIC.start(); }, { capture: true });
+  document.addEventListener('keydown', () => { SFX.init(); MUSIC.start(); }, { capture: true });
 
   function goTitle() {
     const cur = Math.min(unlocked(), LEVELS.length) - 1;
@@ -163,11 +164,11 @@
   const fs2For = t => t.length <= 7 ? .14 : t.length <= 11 ? .12 : t.length <= 15 ? .1 : .088;
   function cardHTML(c) {
     if (c.t === 'c') {
-      return `<div class="tilt"><div class="inner"><div class="face front cat"><div class="main">${CROWN}<div class="lbl">${c.en}</div><div class="ja">${c.ja}</div></div>` +
+      return `<div class="tilt"><div class="inner"><div class="face front cat"><div class="main">${CROWN}<div class="lbl">${c.en}</div></div>` +
         `<div class="strip">${CROWN_S}<span>${c.en}</span></div><div class="cnt">0/${G.lv.total[c.cat]}</div></div><div class="face back"></div></div></div>`;
     }
     const pic = c.pic ? `<div class="pic">${c.pic}</div>` : '';
-    return `<div class="tilt"><div class="inner"><div class="face front word${c.pic ? ' picw' : ''}"><div class="main">${pic}<div class="lbl">${c.en}</div><div class="ja">${c.ja}</div></div>` +
+    return `<div class="tilt"><div class="inner"><div class="face front word${c.pic ? ' picw' : ''}"><div class="main">${pic}<div class="lbl">${c.en}</div></div>` +
       `<div class="strip">${c.pic ? `<span class="sp">${c.pic}</span>` : ''}<span>${c.en}</span></div></div><div class="face back"></div></div></div>`;
   }
   function buildBoard() {
@@ -782,7 +783,7 @@
     // banner
     const c = D.cats[ev.cat];
     const b = document.createElement('div'); b.className = 'banner';
-    b.innerHTML = `<div class="big">${isWin ? 'ぜんぶ かんせい！' : PRAISE[Math.floor(Math.random() * PRAISE.length)]}</div><div class="chip">${CROWN_S.replace('<svg', '<svg style="width:18px"')} ${c.en} <span>${c.ja}</span></div>`;
+    b.innerHTML = `<div class="big">${isWin ? 'ぜんぶ かんせい！' : PRAISE[Math.floor(Math.random() * PRAISE.length)]}</div><div class="chip">${CROWN_S.replace('<svg', '<svg style="width:18px"')} ${c.en}</div>`;
     fx.appendChild(b); setTimeout(() => b.remove(), 1800);
     const m = $('#mascot'); m.classList.add('happy'); m.classList.remove('jump'); void m.offsetWidth; m.classList.add('jump');
     setTimeout(() => m.classList.remove('happy'), 2200);
@@ -855,7 +856,7 @@
     confetti(0, 0, 160, true);
     const cats = G.lv.cats.map(cid => {
       const c = D.cats[cid];
-      const words = G.lv.cards.filter(x => x.t === 'w' && x.cat === cid).map(x => `<span class="w"><span>${x.en}</span><small>${x.ja}</small></span>`).join('');
+      const words = G.lv.cards.filter(x => x.t === 'w' && x.cat === cid).map(x => `<span class="w"><span>${x.en}</span></span>`).join('');
       return `<div class="wc"><b>${c.en}</b>${words}</div>`;
     }).join('');
     const last = G.idx === LEVELS.length - 1;
@@ -894,13 +895,13 @@
     $('#cN').onclick = () => { SFX.click(); closeModal(); };
   }
   function toggles() {
-    return `<div class="toggle" id="tSound">サウンド<span class="sw${save.sound ? ' on' : ''}"></span></div>
-      <div class="toggle" id="tJa">にほんごを ひょうじ<span class="sw${save.ja ? ' on' : ''}"></span></div>
+    return `<div class="toggle" id="tSound">こうかおん<span class="sw${save.sound ? ' on' : ''}"></span></div>
+      <div class="toggle" id="tMusic">おんがく<span class="sw${save.music !== false ? ' on' : ''}"></span></div>
       <button class="mbtn" id="tFs">ぜんがめん</button>`;
   }
   function bindToggles() {
     $('#tSound').onclick = () => { save.sound = !save.sound; SFX.setEnabled(save.sound); persist(); $('#tSound .sw').classList.toggle('on', save.sound); SFX.click(); };
-    $('#tJa').onclick = () => { save.ja = !save.ja; document.body.classList.toggle('showja', save.ja); persist(); $('#tJa .sw').classList.toggle('on', save.ja); SFX.click(); };
+    $('#tMusic').onclick = () => { save.music = save.music === false; MUSIC.setEnabled(save.music); persist(); $('#tMusic .sw').classList.toggle('on', save.music); SFX.click(); };
     $('#tFs').onclick = () => { SFX.click(); toggleFS(); };
   }
   function settingsModal() {
